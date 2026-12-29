@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // SearchTool finds lines matching a regular expression across the project,
@@ -106,7 +107,11 @@ func (SearchTool) Execute(ctx context.Context, args string) (string, error) {
 			if len(out) < max {
 				line = strings.TrimSpace(line)
 				if len(line) > 160 {
-					line = line[:160] + "…"
+					end := 160
+					for end > 0 && !utf8.RuneStart(line[end]) {
+						end--
+					}
+					line = line[:end] + "…"
 				}
 				out = append(out, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(path), i+1, line))
 			}

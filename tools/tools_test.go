@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func run(t *testing.T, tool Tool, args map[string]any) string {
@@ -204,6 +205,27 @@ func TestSearch(t *testing.T) {
 	out = run(t, SearchTool{}, map[string]any{"pattern": "ngram", "path": dir, "glob": "*.pl", "max_results": 2})
 	if strings.Count(out, "m.pl:") != 2 || !strings.Contains(out, "more matches not shown") {
 		t.Fatalf("limit:\n%s", out)
+	}
+}
+
+func TestSearchTruncatesAtRuneBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, want string
+	}{
+		{"exact limit", "x" + strings.Repeat("a", 159), "x" + strings.Repeat("a", 159)},
+		{"ascii", "x" + strings.Repeat("a", 200), "x" + strings.Repeat("a", 159) + "…"},
+		{"two bytes", "x" + strings.Repeat("è", 200), "x" + strings.Repeat("è", 79) + "…"},
+		{"three bytes at boundary", "x" + strings.Repeat("日", 200), "x" + strings.Repeat("日", 53) + "…"},
+		{"three bytes split", "xy" + strings.Repeat("日", 200), "xy" + strings.Repeat("日", 52) + "…"},
+		{"four bytes", "x" + strings.Repeat("😀", 200), "x" + strings.Repeat("😀", 39) + "…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := write(t, t.TempDir(), "a.txt", tc.line)
+			out := run(t, SearchTool{}, map[string]any{"pattern": "x", "path": p})
+			if !utf8.ValidString(out) || out != filepath.ToSlash(p)+":1: "+tc.want {
+				t.Fatalf("search output: %q", out)
+			}
+		})
 	}
 }
 
