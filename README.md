@@ -129,6 +129,7 @@ alex login --budget 20        # this token can never spend more than €20
 alex --max-credit 0.5         # no single request may cost more than €0.50 (default: €2)
 alex usage --days 7           # what was charged on this machine
 alex usage --json             # the same, for your scripts
+alex usage --csv --days 7 > costs.csv   # one row per request, for a spreadsheet
 ```
 
 The history is kept on your computer, in `~/.local/state/alex/usage.jsonl`. It holds tokens and costs, never your prompts.

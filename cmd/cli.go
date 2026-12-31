@@ -4,6 +4,7 @@ package cmd
 import (
 	"bufio"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -46,7 +47,7 @@ Usage:
   alex logout                  forget the token (and revoke it, with a key in the environment)
   alex status                  account, wallet, included calls, token
   alex models                  the models, with their prices
-  alex usage [--days N] [--json]
+  alex usage [--days N] [--json|--csv]
                                what Alex was charged on this machine (default 30 days)
   alex env                     the environment card given to the model
 
@@ -305,11 +306,13 @@ func writeModels(w io.Writer, current string, prices map[string]openapi.Price) {
 
 // runUsage reports the ledger.
 func runUsage(env openapi.Env, args []string) error {
-	days, asJSON := 30, false
+	days, asJSON, asCSV := 30, false, false
 	for i := 0; i < len(args); i++ {
 		switch {
 		case args[i] == "--json":
 			asJSON = true
+		case args[i] == "--csv":
+			asCSV = true
 		case args[i] == "--days" && i+1 < len(args):
 			i++
 			n, err := strconv.Atoi(args[i])
@@ -321,6 +324,9 @@ func runUsage(env openapi.Env, args []string) error {
 			return fmt.Errorf("unknown or incomplete option: %s", args[i])
 		}
 	}
+	if asJSON && asCSV {
+		return fmt.Errorf("--csv and --json cannot be used together: pick one")
+	}
 	led := ledger.Open(config.LedgerPath())
 	entries, err := led.Read(string(env), ledger.Day(time.Now()).AddDate(0, 0, 1-days))
 	if err != nil {
@@ -330,6 +336,9 @@ func runUsage(env openapi.Env, args []string) error {
 	byModel := ledger.GroupBy(entries, func(e ledger.Entry) string { return e.Model })
 	byProject := ledger.GroupBy(entries, func(e ledger.Entry) string { return e.Project })
 	total := ledger.Sum(entries)
+	if asCSV {
+		return writeUsageCSV(os.Stdout, entries)
+	}
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -363,4 +372,29 @@ func runEnv(_ openapi.Env, args []string) error {
 	}
 	fmt.Println(probeEnvironment().Text())
 	return nil
+}
+
+// writeUsageCSV is `alex usage --csv`: one row per request, for a
+// spreadsheet. A cost Openapi did not report is an empty cell, never 0.
+func writeUsageCSV(w io.Writer, entries []ledger.Entry) error {
+	cw := csv.NewWriter(w)
+	if err := cw.Write([]string{"date", "project", "model", "status", "input", "cached", "output", "cost_eur", "cost_known"}); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		cost := ""
+		if e.CostKnown {
+			cost = strconv.FormatFloat(e.Cost, 'f', -1, 64)
+		}
+		row := []string{
+			e.Time.Format(time.RFC3339), e.Project, e.Model, e.Status,
+			strconv.Itoa(e.Input), strconv.Itoa(e.Cached), strconv.Itoa(e.Output),
+			cost, strconv.FormatBool(e.CostKnown),
+		}
+		if err := cw.Write(row); err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
 }
