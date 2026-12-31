@@ -185,7 +185,10 @@ export OPENAPI_SANDBOX_TOKEN="your-sandbox-token"
 export OPENAPI_USERNAME="your-username"              # login without questions,
 export OPENAPI_KEY="your-api-key"                    # and the wallet always up to date
 export OPENAPI_SANDBOX_KEY="your-sandbox-key"
+export NO_COLOR=1                                  # plain output, no colours
 ```
+
+With `NO_COLOR` set (and not empty), Alex leaves out the colour codes, status bar included; the bar uses reverse video instead so it still stands apart from the text.
 
 A token created elsewhere needs the scopes `POST:ai.openapi.com/chat` and `DELETE:ai.openapi.com/chat`.
 

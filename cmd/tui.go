@@ -34,6 +34,28 @@ import (
 // runner (one queued message at a time) and the spinner. Lock order:
 // input.mu, then terminalMu, then queueMu or spinnerMu.
 
+// noColor honours NO_COLOR (https://no-color.org/): when it is set and
+// not empty, colour codes are left out. Cursor movements stay, and so do
+// bold and dim, which are not colours.
+var noColor = os.Getenv("NO_COLOR") != ""
+
+// paint is a colour code, or nothing when NO_COLOR is set.
+func paint(code string) string {
+	if noColor {
+		return ""
+	}
+	return code
+}
+
+// boldWhite is the highlighted text style: bold stays under NO_COLOR,
+// the white does not.
+func boldWhite() string {
+	if noColor {
+		return "\033[1m"
+	}
+	return "\033[1;97m"
+}
+
 // Lane colours in the flow.
 var laneStyle = map[string]string{
 	"task": "\033[38;5;75m",  // blue
@@ -44,6 +66,18 @@ var laneStyle = map[string]string{
 	"path": "\033[38;5;180m", // sand
 	"user": "\033[1;97m",
 	"info": "\033[2m",
+}
+
+// lanePaint is a lane's colour, or nothing under NO_COLOR (bold and dim
+// lanes keep theirs: they are not colours).
+func lanePaint(lane string) string {
+	if lane == "user" {
+		return boldWhite()
+	}
+	if lane == "info" {
+		return laneStyle[lane]
+	}
+	return paint(laneStyle[lane])
 }
 
 // runTUI is Alex: the terminal interface on the Openapi AI API.
@@ -141,7 +175,7 @@ func (t *TUI) renderInitialLayout() {
 	for _, text := range []string{"Alex the coding agent of Openapi · beta", author, hint} {
 		banner = append(banner, wrapWords(text, getTerminalWidth()-1, 0)...)
 	}
-	banner[0] = strings.Replace(banner[0], "Alex", "\033[1;97mAlex\033[0m", 1)
+	banner[0] = strings.Replace(banner[0], "Alex", boldWhite()+"Alex\033[0m", 1)
 	t.scr.history = append(banner, "") // a blank row, then the log
 	t.fullRepaintLocked()
 }
@@ -344,10 +378,10 @@ func (t *TUI) eventMarked(lane, message, mark string) {
 	prefix := ts + " " + tag + " "
 	f := newFlow(getTerminalWidth()-1, len(prefix))
 	text := f.Write(prefix+message) + f.Flush()
-	text = strings.Replace(text, tag, laneStyle[lane]+tag+"\033[0m", 1)
+	text = strings.Replace(text, tag, lanePaint(lane)+tag+"\033[0m", 1)
 	text = "\033[2m" + ts + "\033[0m" + strings.TrimPrefix(text, ts)
 	if mark != "" { // only when the wrap left it whole on one line
-		text = strings.Replace(text, mark, "\033[1;97m"+mark+"\033[0m", 1)
+		text = strings.Replace(text, mark, boldWhite()+mark+"\033[0m", 1)
 	}
 	t.print(text)
 }
@@ -698,6 +732,10 @@ func (t *TUI) statusBarText(width int) string {
 	rest = truncateWidth(rest, width-displayWidth(logo)-displayWidth(live))
 	if pad := width - displayWidth(logo) - displayWidth(live) - displayWidth(rest); pad > 0 {
 		rest += strings.Repeat(" ", pad)
+	}
+	if noColor {
+		// Reverse video keeps the bar apart from the text without colour.
+		return "\033[7m" + logo + live + rest + "\033[0m"
 	}
 	out := "\033[1;97m\033[48;2;92;46;168m" + logo + "\033[0m"
 	if live != "" {

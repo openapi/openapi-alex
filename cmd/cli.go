@@ -63,6 +63,7 @@ Environment:
   OPENAPI_TOKEN, OPENAPI_SANDBOX_TOKEN    a token to use without signing in
   OPENAPI_USERNAME, OPENAPI_KEY           email and API key: login without questions,
   (OPENAPI_SANDBOX_KEY for the sandbox)   live wallet and included calls
+  NO_COLOR                                plain output, no colours
 
 Inside Alex: /help
 `
