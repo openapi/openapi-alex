@@ -322,6 +322,35 @@ func TestPrologCheck(t *testing.T) {
 	}
 }
 
+func TestPhpRubyCheck(t *testing.T) {
+	dir := t.TempDir()
+	check := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		os.WriteFile(p, []byte(content), 0o644)
+		return CheckSyntax(context.Background(), p)
+	}
+	if have("php") {
+		if n := check("x.php", "<?php\n$x = ;\n"); !strings.Contains(n, "syntax error") || !strings.Contains(n, "on line 2") {
+			t.Fatalf("php syntax: %q", n)
+		}
+		if n := check("x.php", "<?php\n$x = 1;\n"); n != "" {
+			t.Fatalf("php good file flagged: %q", n)
+		}
+	} else {
+		t.Log("php not installed, skipping php cases")
+	}
+	if have("ruby") {
+		if n := check("x.rb", "def f(\nend\n"); !strings.Contains(n, "syntax error") || !strings.Contains(n, "x.rb:2") {
+			t.Fatalf("ruby syntax: %q", n)
+		}
+		if n := check("x.rb", "def f\n  1\nend\n"); n != "" {
+			t.Fatalf("ruby good file flagged: %q", n)
+		}
+	} else {
+		t.Log("ruby not installed, skipping ruby cases")
+	}
+}
+
 func TestExecDropsLeadingCdToItsDir(t *testing.T) {
 	dir := t.TempDir()
 	e := ExecTool{Dir: dir}

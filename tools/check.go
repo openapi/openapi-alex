@@ -71,6 +71,10 @@ func CheckSyntax(ctx context.Context, path string) string {
 		name, args = "bash", []string{"-n", path}
 	case ".js", ".mjs", ".cjs":
 		name, args = "node", []string{"--check", path}
+	case ".php":
+		name, args = "php", []string{"-l", path}
+	case ".rb":
+		name, args = "ruby", []string{"-c", path}
 	case ".pl", ".pro", ".prolog":
 		if isPerl(path) {
 			name, args = "perl", []string{"-c", path}
