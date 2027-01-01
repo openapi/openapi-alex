@@ -39,6 +39,17 @@ var (
 	}
 	prologHead = regexp.MustCompile(`^([a-z]\w*)\s*(\(|:-|-->|\.)`)
 	shellRule  = regexp.MustCompile(`^\s*(?:function\s+)?([A-Za-z_][\w-]*)\s*\(\)\s*\{?`)
+	rubyRules  = []symbolRule{
+		{regexp.MustCompile(`^\s*def\s+(?:self\.)?([A-Za-z_]\w*[!?=]?)`), "def"},
+		{regexp.MustCompile(`^\s*class\s+([A-Z]\w*(?:::[A-Z]\w*)*)`), "class"},
+		{regexp.MustCompile(`^\s*module\s+([A-Z]\w*(?:::[A-Z]\w*)*)`), "module"},
+	}
+	// Block openers that a matching `end` closes. Modifier if/unless/while
+	// (after code on the line) do not open a block, so keywords only count
+	// at the start of a line; `do` blocks count anywhere.
+	rubyBlockOpen = regexp.MustCompile(`^\s*(?:def|class|module|if|unless|case|begin|for|while|until)\b|\bdo\b\s*(?:\|[^|]*\|)?\s*$`)
+	rubyEnd       = regexp.MustCompile(`^\s*end\b`)
+	rubyEndless   = regexp.MustCompile(`^\s*def\s+(?:self\.)?[A-Za-z_]\w*[!?=]?\s*(?:\([^)]*\))?\s*=\s*\S`)
 )
 
 // Outline finds the definitions of a source file. Prolog predicates are
@@ -50,6 +61,8 @@ func Outline(path, content string) []Symbol {
 		return indentSymbols(lines, pythonRules)
 	case ".pl", ".pro", ".prolog":
 		return prologSymbols(lines)
+	case ".rb":
+		return rubySymbols(lines)
 	case ".sh", ".bash", ".zsh":
 		return braceSymbols(lines, []symbolRule{{shellRule, "function"}})
 	case ".go", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".rs", ".swift":
@@ -58,6 +71,50 @@ func Outline(path, content string) []Symbol {
 		return braceSymbols(lines, append(append([]symbolRule{}, braceRules...), cMethodRule))
 	}
 	return nil
+}
+
+// rubySymbols finds def/class/module definitions. Ruby closes blocks with
+// `end`, so the last line comes from counting block openers against `end`
+// lines. Comments are stripped; strings are not parsed.
+func rubySymbols(lines []string) []Symbol {
+	var out []Symbol
+	for i, line := range lines {
+		for _, r := range rubyRules {
+			m := r.re.FindStringSubmatch(line)
+			if m == nil {
+				continue
+			}
+			end := i
+			if !rubyEndless.MatchString(line) {
+				end = rubyBlockEnd(lines, i)
+			}
+			out = append(out, Symbol{Name: m[1], Kind: r.kind, Start: i + 1, End: end + 1})
+			break
+		}
+	}
+	return out
+}
+
+// rubyBlockEnd finds the `end` line closing the block opened at start.
+func rubyBlockEnd(lines []string, start int) int {
+	depth := 0
+	for i := start; i < len(lines) && i < start+2000; i++ {
+		code := lines[i]
+		if j := strings.Index(code, "#"); j >= 0 {
+			code = code[:j]
+		}
+		if rubyEnd.MatchString(code) {
+			depth--
+			if depth <= 0 {
+				return i
+			}
+			continue
+		}
+		if rubyBlockOpen.MatchString(code) && !rubyEndless.MatchString(code) {
+			depth++
+		}
+	}
+	return min(len(lines)-1, start+2000)
 }
 
 func braceSymbols(lines []string, rules []symbolRule) []Symbol {

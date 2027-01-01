@@ -83,6 +83,28 @@ def main():
     print(Model().step(1))
 `
 
+const rubySrc = `module Cart
+  class Item
+    def initialize(name)
+      @name = name
+    end
+
+    def total(items)
+      items.each do |item|
+        puts item if item
+      end
+      if items.empty?
+        0
+      else
+        items.sum
+      end
+    end
+
+    def self.build = new("x")
+  end
+end
+`
+
 func TestOutline(t *testing.T) {
 	cases := []struct {
 		file, src string
@@ -91,6 +113,7 @@ func TestOutline(t *testing.T) {
 		{"a.go", goSrc, []string{"Agent:5-7", "Run:9-14", "parseArgs:16-22"}},
 		{"m.pl", prologSrc, []string{"ngram/4:4-5", "next_word/3:7-8", "generate/3:10-14"}},
 		{"m.py", pySrc, []string{"Model:3-8", "__init__:4-5", "step:7-8", "main:10-11"}},
+		{"cart.rb", rubySrc, []string{"Cart:1-20", "Item:2-19", "initialize:3-5", "total:7-16", "build:18-18"}},
 	}
 	for _, c := range cases {
 		var got []string
