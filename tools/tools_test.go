@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -204,6 +205,44 @@ func TestSearch(t *testing.T) {
 	out = run(t, SearchTool{}, map[string]any{"pattern": "ngram", "path": dir, "glob": "*.pl", "max_results": 2})
 	if strings.Count(out, "m.pl:") != 2 || !strings.Contains(out, "more matches not shown") {
 		t.Fatalf("limit:\n%s", out)
+	}
+}
+
+func TestSearchRespectsGitignore(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	write(t, dir, ".gitignore", "ignored/\n*.log\n")
+	write(t, dir, "tracked.txt", "needle tracked\n")
+	write(t, dir, "fresh.txt", "needle fresh\n")
+	write(t, dir, "ignored/secret.txt", "needle ignored\n")
+	write(t, dir, "debug.log", "needle log\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "tracked.txt", ".gitignore"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	out := run(t, SearchTool{}, map[string]any{"pattern": "needle", "path": dir})
+	if !strings.Contains(out, "tracked.txt") || !strings.Contains(out, "fresh.txt") {
+		t.Fatalf("tracked and new files should match:\n%s", out)
+	}
+	if strings.Contains(out, "ignored") || strings.Contains(out, "debug.log") {
+		t.Fatalf("ignored files should not match:\n%s", out)
+	}
+	// Pointing search at the ignored directory on purpose still works.
+	out = run(t, SearchTool{}, map[string]any{"pattern": "needle", "path": filepath.Join(dir, "ignored")})
+	if !strings.Contains(out, "secret.txt") {
+		t.Fatalf("explicit ignored path should match:\n%s", out)
+	}
+	// Outside a repository, behaviour is unchanged.
+	plain := t.TempDir()
+	write(t, plain, "ignored/secret.txt", "needle plain\n")
+	out = run(t, SearchTool{}, map[string]any{"pattern": "needle", "path": plain})
+	if !strings.Contains(out, "secret.txt") {
+		t.Fatalf("non-git search should match:\n%s", out)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -19,7 +20,7 @@ type SearchTool struct{}
 func (SearchTool) Name() string { return "search" }
 
 func (SearchTool) Description() string {
-	return "Search files for a regular expression (RE2 syntax) and get matching lines as path:line: text. Use it to find where something is defined or used, then read only those lines. Skips .git, node_modules, vendor, hidden directories and binary files."
+	return "Search files for a regular expression (RE2 syntax) and get matching lines as path:line: text. Use it to find where something is defined or used, then read only those lines. Skips .git, node_modules, vendor, hidden directories and binary files. Inside a Git repository it searches tracked and new unignored files only, unless you point it at an ignored path on purpose."
 }
 
 func (SearchTool) Parameters() map[string]any {
@@ -68,6 +69,7 @@ func (SearchTool) Execute(ctx context.Context, args string) (string, error) {
 	if max <= 0 || max > 200 {
 		max = 40
 	}
+	allowed := gitSearchFiles(root)
 	var out []string
 	total, files := 0, 0
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -83,6 +85,12 @@ func (SearchTool) Execute(ctx context.Context, args string) (string, error) {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if allowed != nil {
+			rel, err := filepath.Rel(root, path)
+			if err != nil || !allowed[filepath.ToSlash(rel)] {
+				return nil
+			}
 		}
 		if a.Glob != "" {
 			if ok, _ := filepath.Match(a.Glob, name); !ok {
@@ -124,4 +132,34 @@ func (SearchTool) Execute(ctx context.Context, args string) (string, error) {
 		res += fmt.Sprintf("\n… %d more matches not shown: narrow the pattern, path or glob.", total-len(out))
 	}
 	return res, nil
+}
+
+// gitSearchFiles returns the files search may read under root when root is
+// inside a Git repository: tracked files plus new files that are not
+// ignored. It returns nil (search everything, as before) when git is
+// missing, root is not in a repository, root is a file, or root itself is
+// an ignored path the caller pointed at on purpose.
+func gitSearchFiles(root string) map[string]bool {
+	info, err := os.Stat(root)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	if exec.Command("git", "-C", root, "rev-parse", "--git-dir").Run() != nil {
+		return nil
+	}
+	// An explicitly named ignored directory is searched as asked.
+	if root != "." && exec.Command("git", "-C", root, "check-ignore", "-q", ".").Run() == nil {
+		return nil
+	}
+	out, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").Output()
+	if err != nil {
+		return nil
+	}
+	allowed := map[string]bool{}
+	for _, name := range strings.Split(string(out), "\x00") {
+		if name != "" {
+			allowed[name] = true
+		}
+	}
+	return allowed
 }
