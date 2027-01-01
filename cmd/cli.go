@@ -49,6 +49,8 @@ Usage:
   alex usage [--days N] [--json]
                                what Alex was charged on this machine (default 30 days)
   alex env                     the environment card given to the model
+  alex completion bash|zsh|fish
+                               print a shell completion script
 
 Flags:
   --model <id>        model for this session (default: the last one chosen)
@@ -72,7 +74,7 @@ func Run() error {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		run := map[string]func(openapi.Env, []string) error{
-			"login": runLogin, "logout": runLogout, "status": runStatus, "models": runModels, "usage": runUsage, "env": runEnv,
+			"login": runLogin, "logout": runLogout, "status": runStatus, "models": runModels, "usage": runUsage, "env": runEnv, "completion": runCompletion,
 		}[args[0]]
 		if run != nil {
 			env, rest := openapi.Production, []string(nil)

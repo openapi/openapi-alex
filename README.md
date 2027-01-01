@@ -156,6 +156,7 @@ Choose one with `/model` inside Alex or with `alex --model <id>`. `alex models` 
 | `alex models` | Models and prices |
 | `alex usage` | What Alex was charged on this machine |
 | `alex env` | The description of your system given to the model |
+| `alex completion bash\|zsh\|fish` | Print a shell completion script |
 
 Use `--continue` to resume the last conversation of the directory. Run `alex --help` for every option.
 
@@ -174,6 +175,19 @@ Use `--continue` to resume the last conversation of the directory. Run `alex --h
 | `/quit` | Exit |
 | `!<command>` | Run a shell command without the model |
 | `Esc` | Stop the answer in progress |
+
+### Shell completion
+
+```sh
+# bash
+source <(alex completion bash)
+# zsh
+source <(alex completion zsh)
+# fish
+alex completion fish | source
+```
+
+Completion covers subcommands, flags, and model ids after `--model`.
 
 ## Configuration
 
