@@ -147,7 +147,7 @@ func (t *TUI) enterProject(dir string) string {
 			}
 		}
 		t.shellNotes = keep
-		msg := "context: " + prettyPath(root)
+		msg := "context: " + prettyPath(root) + agentsNote(root)
 		if snap, err := t.persist.resume(t.ag); err == nil {
 			msg += fmt.Sprintf(" · resumed %d messages from %s", len(snap.Messages), snap.SavedAt.Format("2006-01-02 15:04"))
 		} else {

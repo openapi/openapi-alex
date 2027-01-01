@@ -175,6 +175,10 @@ Use `--continue` to resume the last conversation of the directory. Run `alex --h
 | `!<command>` | Run a shell command without the model |
 | `Esc` | Stop the answer in progress |
 
+## Project instructions (AGENTS.md)
+
+If the project root has an `AGENTS.md` file, Alex loads it into the system prompt, before the list of project files, so your conventions reach the model on every request. The prompt is paid for at every request, so the file is cut at 8,000 bytes; when that happens, and how much was loaded, is shown in the context line when the project opens. The prompt is built once per session, so it stays identical and the provider's cache keeps working.
+
 ## Configuration
 
 Alex uses the same environment variables as [openapi-cli](https://github.com/openapi/openapi-cli). They are all optional.

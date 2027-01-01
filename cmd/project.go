@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Limits of the project summary in the system prompt: enough to orient the
@@ -16,6 +18,9 @@ import (
 const (
 	summaryMaxFiles = 150
 	summaryMaxBytes = 4000
+	// AGENTS.md is paid with every request too: 8 KB of conventions is
+	// plenty, and the user is told when the file is cut to fit.
+	agentsMaxBytes = 8000
 )
 
 // systemPromptFor builds the system prompt for a workspace. The parts that
@@ -23,6 +28,9 @@ const (
 // so that a new file only breaks the cache at the end of the prefix.
 func systemPromptFor(cwd string, env envCard) string {
 	text := systemPromptBase(cwd, env)
+	if agents, _, _ := loadAgentsMD(cwd); agents != "" {
+		text += "\n\nProject instructions (AGENTS.md):\n" + agents
+	}
 	if summary := projectSummary(cwd, summaryMaxFiles, summaryMaxBytes); summary != "" {
 		text += "\n\n" + summary
 	}
@@ -116,4 +124,42 @@ func walkFiles(dir string, maxDepth int) []string {
 		return nil
 	})
 	return files
+}
+
+// loadAgentsMD reads AGENTS.md from the project root, cut to agentsMaxBytes
+// on a character boundary. It returns the text, how many bytes were loaded
+// and whether the file was cut, so the user can be told. The prompt is
+// cached per directory (systemPromptIn), so within a session the loaded
+// text never changes and the provider cache keeps working.
+func loadAgentsMD(dir string) (string, int, bool) {
+	raw, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	if err != nil {
+		return "", 0, false
+	}
+	cut := len(raw) > agentsMaxBytes
+	if cut {
+		raw = raw[:agentsMaxBytes]
+		for len(raw) > 0 && !utf8.Valid(raw) {
+			raw = raw[:len(raw)-1]
+		}
+	}
+	text := strings.TrimSpace(string(raw))
+	if text == "" {
+		return "", 0, cut
+	}
+	return text, len(text), cut
+}
+
+// agentsNote tells the user how much of AGENTS.md was loaded, or "" when
+// there is none.
+func agentsNote(dir string) string {
+	_, loaded, cut := loadAgentsMD(dir)
+	if loaded == 0 {
+		return ""
+	}
+	note := fmt.Sprintf(" · AGENTS.md loaded (%d bytes", loaded)
+	if cut {
+		note += fmt.Sprintf(", cut at the %d-byte limit", agentsMaxBytes)
+	}
+	return note + ")"
 }

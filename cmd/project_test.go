@@ -41,3 +41,35 @@ func TestSystemPromptIsStable(t *testing.T) {
 		t.Fatal("system prompt changed between calls")
 	}
 }
+
+func TestAgentsMDInSystemPrompt(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("Always run gofmt.\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "main.go"), []byte("x"), 0o644)
+	prompt := systemPromptFor(dir, envCard{})
+	agentsAt := strings.Index(prompt, "Always run gofmt.")
+	filesAt := strings.Index(prompt, "Project files")
+	if agentsAt < 0 || filesAt < 0 || agentsAt > filesAt {
+		t.Fatalf("AGENTS.md must reach the model before the file list:\n%s", prompt)
+	}
+	if note := agentsNote(dir); !strings.Contains(note, "AGENTS.md loaded (17 bytes)") {
+		t.Fatalf("note = %q", note)
+	}
+}
+
+func TestAgentsMDCutAtLimit(t *testing.T) {
+	dir := t.TempDir()
+	big := strings.Repeat("è", agentsMaxBytes) // 2 bytes each: over the limit
+	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(big), 0o644)
+	text, loaded, cut := loadAgentsMD(dir)
+	if !cut || loaded > agentsMaxBytes {
+		t.Fatalf("loaded=%d cut=%v", loaded, cut)
+	}
+	if !strings.Contains(agentsNote(dir), "cut at the") {
+		t.Fatalf("user not told about the cut: %q", agentsNote(dir))
+	}
+	_ = text
+	if _, loaded, _ := loadAgentsMD(t.TempDir()); loaded != 0 {
+		t.Fatal("missing AGENTS.md should load nothing")
+	}
+}
