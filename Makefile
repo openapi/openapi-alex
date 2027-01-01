@@ -28,6 +28,7 @@ test:
 check:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "run gofmt -w ."; exit 1; }
 	go vet ./...
+	go test ./provider/ -run FuzzParseAnswer -fuzz FuzzParseAnswer -fuzztime 10s
 	go test -race -count=1 ./...
 
 # The fake Openapi of the tests, to try Alex with no account and no credit.

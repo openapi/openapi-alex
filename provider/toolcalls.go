@@ -200,8 +200,38 @@ func heldBack(text string) int {
 				break
 			}
 		}
+		// A whole marker whose following bytes have not decided whether it
+		// is real yet (<tool_result name= with the quote still to come, or
+		// <tool_call> before its {) must wait too, or the streamed text
+		// leaks a marker the whole-answer parse would have cut.
+		if i := strings.LastIndex(text, m); i >= 0 && !isRealMarker(text, i, m) {
+			after := text[i+len(m):]
+			if undecidableAfter(m, after) {
+				hold = max(hold, len(text)-i)
+			}
+		}
 	}
 	return hold
+}
+
+// undecidableAfter: after could still grow into what makes the marker real.
+func undecidableAfter(marker, after string) bool {
+	if marker == resultOpen {
+		return strings.HasPrefix(` name="`, after)
+	}
+	// callOpen: whitespace, an optional ```json fence, then the { itself.
+	trimmed := strings.TrimLeft(after, " \t\r\n")
+	for _, prefix := range []string{"", "`", "``", "```", "```j", "```js", "```jso", "```json"} {
+		if trimmed == prefix {
+			return true
+		}
+	}
+	if strings.HasPrefix(trimmed, "```") {
+		rest := strings.TrimPrefix(trimmed, "```")
+		rest = strings.TrimPrefix(rest, "json")
+		return strings.Trim(rest, " \t\r\n") == ""
+	}
+	return false
 }
 
 // textFilter passes the visible text of a streamed answer on, and stops at
@@ -226,6 +256,14 @@ func (f *textFilter) write(piece string) {
 	}
 	// Trailing whitespace may precede a call: it waits too.
 	f.upTo(len(strings.TrimRight(f.raw[:end], " \t\r\n")))
+}
+
+// flush emits what was held back at the end of the stream: it turned out
+// to be text, not the start of a marker. A stopped filter stays stopped.
+func (f *textFilter) flush() {
+	if !f.stopped {
+		f.upTo(len(strings.TrimRight(f.raw, " \t\r\n")))
+	}
 }
 
 func (f *textFilter) upTo(end int) {

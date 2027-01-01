@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -245,9 +244,7 @@ func (p *Openapi) request(ctx context.Context, session string, req openapi.ChatR
 			if filter.raw == "" { // the server did not stream
 				filter.write(d.Answer)
 			}
-			if !filter.stopped { // what was held back turned out to be text
-				filter.upTo(len(strings.TrimRight(filter.raw, " \t\r\n")))
-			}
+			filter.flush() // what was held back turned out to be text
 		}
 		mu.Unlock()
 
